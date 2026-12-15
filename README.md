@@ -8,7 +8,7 @@ The implementation supports ER, DER++, ER-ACE, BFP and SARL on CIFAR-10, CIFAR-1
 
 ## Installation
 
-Use a Python environment compatible with the PyTorch and torchvision versions in `requirements.txt`. The supplied requirements specify CUDA 12.8 builds; a compatible NVIDIA driver is required for GPU training. For CPU execution, install the corresponding CPU builds of PyTorch and torchvision instead.
+Run the commands below from the repository root. Use a Python environment compatible with the PyTorch and torchvision versions in `requirements.txt`. The supplied requirements specify CUDA 12.8 builds; a compatible NVIDIA driver is required for GPU training. For CPU execution, install the corresponding CPU builds of PyTorch and torchvision instead.
 
 ```bash
 pip install -r requirements.txt
@@ -19,13 +19,15 @@ python main.py --help
 
 CIFAR-10 and CIFAR-100 are downloaded automatically by torchvision to `./data` when first used. The original datasets are available at [https://www.cs.toronto.edu/\~kriz/cifar.html](https://www.cs.toronto.edu/~kriz/cifar.html).
 
-For TinyImageNet-200, the loader expects the processed arrays distributed by [AImageLab](https://huggingface.co/datasets/aimagelab-ta/tinyimg), as documented in the [Mammoth dataset implementation](https://aimagelab.github.io/mammoth/_modules/datasets/seq_tinyimagenet.html). Download the `processed/` directory and place it under `data/TINYIMG/`. The expected files are `x\_train\_01.npy` through `x\_train\_20.npy`, and the corresponding `y\_train`, `x\_val` and `y\_val` arrays (80 files in total). Use only trusted dataset files.
+For TinyImageNet-200, the loader expects the processed arrays distributed by [AImageLab](https://huggingface.co/datasets/aimagelab-ta/tinyimg), as documented in the [Mammoth dataset implementation](https://aimagelab.github.io/mammoth/_modules/datasets/seq_tinyimagenet.html). Download the `processed/` directory and place it under `data/TINYIMG/`. The expected files are `x_train_01.npy` through `x_train_20.npy`, and the corresponding `y_train`, `x_val` and `y_val` arrays (80 files in total). Use only trusted dataset files.
 
 ```bash
-python check\_tiny\_processed.py --data\_root ./data --tiny\_num\_tasks 10
+python check_tiny_processed.py --data_root ./data --tiny_num_tasks 10
 ```
 
 The 20 storage shards are concatenated before constructing the 10 class-incremental tasks. The original TinyImageNet archive is available at [https://cs231n.stanford.edu/tiny-imagenet-200.zip](https://cs231n.stanford.edu/tiny-imagenet-200.zip).
+
+CIFAR-10 and CIFAR-100 use 32 × 32 images, while TinyImageNet-200 uses 64 × 64 images. The datasets are partitioned into disjoint class-incremental tasks as specified in the experimental protocol below. Dataset loading and input transformations are implemented in `datasets/`; the additional augmentation used for REM candidate generation is described in the experimental protocol.
 
 ## Experimental protocol
 
@@ -69,62 +71,68 @@ Sleep learning rates are calculated relative to the initial wake learning rate. 
 
 ### Main experiments
 
-For ER on CIFAR-10 with a buffer of 200:
+Example: ER on CIFAR-10 with a buffer of 200 and seed 0.
 
 ```bash
-python main.py --dataset cifar10 --method er --buffer\_size 200 --sleep\_mode none --seed 0
-python main.py --dataset cifar10 --method er --buffer\_size 200 --sleep\_mode rem\_si\_high --seed 0
+python main.py --dataset cifar10 --method er --buffer_size 200 --sleep_mode none --seed 0
+python main.py --dataset cifar10 --method er --buffer_size 200 --sleep_mode rem_si_high --seed 0
 ```
 
-The host identifiers are `er`, `derpp`, `erace`, `bfp` and `sarl`. Select the dataset and buffer capacity from the table above. The default SARL schedule (`unified`) implements the manuscript's epoch budgets and milestones. The `paper` option selects the original SARL schedule instead. For a custom wake schedule, use `--epochs\_per\_task`, `--lr` and `--wake\_lr\_milestones` (an empty list disables decay).
+The host identifiers are `er`, `derpp`, `erace`, `bfp` and `sarl`. Select the dataset and buffer capacity from the table above. The default SARL schedule (`unified`) implements the manuscript's epoch budgets and milestones. The `paper` option selects the original SARL schedule instead. For a custom wake schedule, use `--epochs_per_task`, `--lr` and `--wake_lr_milestones` (an empty list disables decay).
 
-Use identical wake settings and seeds for each paired baseline and ICDE run. The manuscript reports five independent runs for the main results; seed 0 in the commands is illustrative. The manuscript does not specify the numerical seed values.
+For the main experiments, perform five independent runs with matched wake settings and random seeds for each baseline–ICDE pair. Set `--seed` for each run.
 
 ### Consolidation controls
 
-All conditions except `none` include the same class-balanced NREM phase. The following values of `--sleep\_mode` select the subsequent treatment.
+All conditions except `none` include the same class-balanced NREM phase. The following values of `--sleep_mode` select the subsequent treatment.
 
 |Mode|Treatment|
 |-|-|
 |`none`|Host learner without consolidation|
-|`balanced\_random`|NREM only|
-|`extra\_replay`|Ordinary old-class replay matched in optimization steps|
-|`rem\_random`|Random valid candidate|
-|`rem\_confidence`|Highest source-class confidence|
-|`rem\_farthest`|Largest nearest-buffer cosine distance|
-|`rem\_si\_low`|Low-SI selection|
-|`rem\_si\_mid`|Mid-SI selection|
-|`rem\_si\_high`|High-SI selection (ICDE)|
+|`balanced_random`|NREM only|
+|`extra_replay`|Ordinary old-class replay matched in optimization steps|
+|`rem_random`|Random valid candidate|
+|`rem_confidence`|Highest source-class confidence|
+|`rem_farthest`|Largest nearest-buffer cosine distance|
+|`rem_si_low`|Low-SI selection|
+|`rem_si_mid`|Mid-SI selection|
+|`rem_si_high`|High-SI selection (ICDE)|
 
-For the CIFAR-10 ablation (Figure 3 and Table 2), use ER with a buffer of 200 and select the corresponding modes above. For the memory-budget comparison (Figure 4), use `none`, `extra\_replay` and `rem\_si\_high` at the capacities listed in the protocol table.
+For the CIFAR-10 ablation (Figure 3 and Table 2), use ER with a buffer of 200 and select the corresponding modes above. For the memory-budget comparison (Figure 4), use `none`, `extra_replay` and `rem_si_high` at the capacities listed in the protocol table.
 
 ### Replay coverage and computational efficiency
 
 Replay-coverage diagnostics are enabled by default. To reproduce the setup for Figure 2, run ER on CIFAR-10 in `none` mode with buffer capacities 200, 500 and 1000. The diagnostics include buffer and test accuracy, NCM accuracy and feature drift.
 
-The separate efficiency benchmark (Table 3) compares ER, Extra Replay and High-SI on CIFAR-100 with a buffer of 1000. For example:
+The efficiency benchmark (Table 3) compares ER, Extra Replay and High-SI on CIFAR-100 with a buffer of 1000 over three independent runs. Example command:
 
 ```bash
-python run\_efficiency\_profile.py --dataset cifar100 --method er \\
-    --buffer\_size 1000 --epochs\_per\_task 50 --seeds 0 1 2
+python run_efficiency_profile.py --dataset cifar100 --method er \
+    --buffer_size 1000 --epochs_per_task 50 --seeds 0 1 2
 ```
 
-The profiling script disables the coverage diagnostics, synchronizes GPU timing when applicable and exports per-run measurements and aggregate sample standard deviations. The seed values shown are example values; use the recorded seeds for an exact repeat. Existing results are not reused unless `--resume` is specified. Use a fresh output directory when changing experimental settings; run names do not encode every hyperparameter.
+The profiling script disables coverage diagnostics, synchronizes GPU timing when applicable and exports per-run measurements and aggregate sample standard deviations. Set `--seeds` to the desired seed values. Use a separate output directory for each experimental configuration and specify `--resume` to reuse existing results.
 
 ## Outputs and implementation
 
-Training writes results to `results/` and task checkpoints to `checkpoints/`. Accuracy values in the matrices and unscaled metric fields are fractions (multiply by 100 for percentages); fields ending in `\_pct` are already scaled. The principal outputs are:
+Training writes results to `results/` and task checkpoints to `checkpoints/`. Accuracy values in the matrices and unscaled metric fields are fractions (multiply by 100 for percentages); fields ending in `_pct` are already scaled. The principal outputs are:
 
 |File|Contents|
 |-|-|
-|`accuracy\_matrix.csv`|Task-wise classification accuracy|
-|`ncm\_accuracy\_matrix.csv`|Task-wise NCM accuracy|
-|`diagnostics\_by\_task.csv`|Replay coverage and feature drift|
-|`paper\_metrics.csv`, `paper\_metrics.json`|Per-run summary metrics|
+|`accuracy_matrix.csv`|Task-wise classification accuracy|
+|`ncm_accuracy_matrix.csv`|Task-wise NCM accuracy|
+|`diagnostics_by_task.csv`|Replay coverage and feature drift|
+|`paper_metrics.csv`, `paper_metrics.json`|Per-run summary metrics|
 |`summary.json`|Run configuration and training/consolidation summaries|
 |`efficiency.csv`, `efficiency.json`|Profiling results when enabled|
 
-Use the per-run results to compute means and sample standard deviations across independent seeds. The output files are generated locally rather than supplied as part of the source distribution.
+Use the per-run results to compute means and sample standard deviations across independent seeds. For the task-wise accuracy curves in Figure A1, use the accuracy matrices from ER, Extra Replay and High-SI at the smaller memory capacities in the protocol table.
 
-`methods/rem\_dream.py` contains candidate generation, semantic filtering, relative self-information estimation and REM updates. `methods/sleep\_consolidation.py` implements balanced NREM replay. The remaining files in `methods/` implement the host learners and replay buffers; `datasets/` and `models/` provide the dataset protocols and network architectures. Evaluation and profiling are implemented in `utils/`.
+`methods/rem_dream.py` contains candidate generation, semantic filtering, relative self-information estimation and REM updates. `methods/sleep_consolidation.py` implements balanced NREM replay. The remaining files in `methods/` implement the host learners and replay buffers; `datasets/` and `models/` provide the dataset protocols and network architectures. Evaluation and profiling are implemented in `utils/`.
 
+## Citations
+
+* Krizhevsky, A. (2009). *Learning Multiple Layers of Features from Tiny Images*. University of Toronto. [CIFAR-10 and CIFAR-100](https://www.cs.toronto.edu/~kriz/cifar.html).
+* [TinyImageNet-200](https://cs231n.stanford.edu/tiny-imagenet-200.zip). Stanford CS231n dataset archive. The processed arrays used in this implementation are available from [AImageLab](https://huggingface.co/datasets/aimagelab-ta/tinyimg), with the corresponding loader documented in [Mammoth](https://aimagelab.github.io/mammoth/_modules/datasets/seq_tinyimagenet.html).
+
+For details of the host learning methods and the ICDE algorithm, refer to the accompanying manuscript and its references.
